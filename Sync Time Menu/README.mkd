@@ -1,0 +1,56 @@
+# Sync Time Menu
+
+The Sync Time Menu mashup shows the average sync time of selected integration profiles in the header of the Targetprocess main menu. Each profile gets its own button, for example `Jira Sync Time: 45 sec`. The time is colored by how long the sync takes: green, orange or red.
+
+The numbers are refreshed every 5 minutes (configurable). If a refresh fails, the last known values stay on the screen.
+
+## How to use the mashup
+
+1. Install the mashup from the Targetprocess Mashups Library.
+2. Open the mashup in the list of mashups and find its config file, `SyncTimeMenu.config.js`.
+3. Find the ids of the integration profiles you want to show (see below).
+4. Add one entry per profile to `items`:
+
+    ```js
+    items: [
+        {label: 'Jira Sync Time:', profileId: '<profile id>'},
+        {label: 'GitHub Sync Time:', profileId: '<profile id>'}
+    ]
+    ```
+
+5. Click the Save Mashup button.
+6. Refresh your page:
+	* Windows: ctrl + F5
+	* Mac/Apple: Apple + R or command + R
+	* Linux: F5
+
+The buttons appear in the header in the same order as in `items`.
+
+## How to find profile ids
+
+1. Install the mashup and leave `items` empty. Nothing is shown in the header yet.
+2. Refresh the page and open the browser console (F12).
+3. The mashup prints a table with the id, name, status and tool of every integration profile.
+4. Copy the `profileId` values you need into the config.
+
+## Config options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `items` | `[]` | List of buttons. Each one has a `label` (text before the time) and a `profileId`. |
+| `updateIntervalMinutes` | `5` | How often the numbers are refreshed. |
+| `greenUpToSeconds` | `180` | Average sync time up to this value is green. |
+| `orangeUpToSeconds` | `600` | Average sync time up to this value is orange. Above it, the time is red. |
+
+## What is shown
+
+* For a profile, the mashup takes the **longest** average processing time among its statistic records.
+* If there is no statistic for the profile yet, `--` is shown without a color.
+* Time is shown as `N sec`, `N min` or `N hr N min`.
+
+## Data source
+
+The mashup reads two endpoints of the current account with the signed-in user's access token. It only reads data and never changes anything.
+
+* `/svc/work-sharing-v2/profiles/statistics`, for the average times.
+* `/svc/work-sharing-v2/profiles`, only for the console table while `items` is empty.
