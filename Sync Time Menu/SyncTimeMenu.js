@@ -8,9 +8,16 @@ tau.mashups
     .addMashup(function($, appPath, appBus, accessToken, config) {
         'use strict';
 
-        const UPDATE_INTERVAL = (Number(config.updateIntervalMinutes) || 5) * 60 * 1000;
-        const GREEN_UP_TO = Number(config.greenUpToSeconds) || 180;
-        const ORANGE_UP_TO = Number(config.orangeUpToSeconds) || 600;
+        // A config value must be a positive finite number, otherwise the default is used.
+        const positiveNumber = (value, fallback) => {
+            const number = Number(value);
+            return Number.isFinite(number) && number > 0 ? number : fallback;
+        };
+
+        // At most one request per minute, whatever the config says.
+        const UPDATE_INTERVAL = Math.max(1, positiveNumber(config.updateIntervalMinutes, 5)) * 60 * 1000;
+        const GREEN_UP_TO = positiveNumber(config.greenUpToSeconds, 180);
+        const ORANGE_UP_TO = positiveNumber(config.orangeUpToSeconds, 600);
 
         const PROFILES_URL = `${appPath.get()}/svc/work-sharing-v2/profiles`;
         const STATISTICS_URL = `${PROFILES_URL}/statistics`;
@@ -25,7 +32,7 @@ tau.mashups
         </style>`;
 
         const asArray = (value) => (Array.isArray(value) ? value : []);
-        const isNumber = (value) => typeof value === 'number' && !isNaN(value);
+        const isNumber = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
         const isAttached = ($el) => $.contains(document.documentElement, $el[0]);
 
         const api = (url) =>
@@ -66,7 +73,13 @@ tau.mashups
 
         // One header element per configured profile. The label is added as text, never as HTML.
         const items = asArray(config.items)
-            .filter((item) => item && typeof item.profileId === 'string' && item.profileId)
+            .filter((item, index) => {
+                const valid = item && typeof item.profileId === 'string' && item.profileId;
+                if (!valid) {
+                    console.warn(`[Sync Time Menu] items[${index}] is skipped: "profileId" must be a non-empty string.`, item);
+                }
+                return valid;
+            })
             .map((item) => {
                 const $el = $('<div class="tau-main-menu__item"></div>');
                 $('<span class="sync-time-menu__label"></span>').text(item.label || 'Sync Time:').appendTo($el);
@@ -85,7 +98,8 @@ tau.mashups
                 return {text: '--', color: ''};
             }
 
-            const max = Math.round(Math.max(...times));
+            // The color is chosen from the exact value, formatTime rounds it for display only.
+            const max = Math.max(...times);
             return {text: formatTime(max), color: getColor(max)};
         }
 
@@ -96,11 +110,40 @@ tau.mashups
             });
         }
 
+        // The tooltip of every button tells whether the shown value is current.
+        const setTooltip = (text) => items.forEach((item) => item.$el.attr('title', text));
+        const clock = (date) => date.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+
+        let lastSuccess = null;
+        let stopped = false;
+        let timer = null;
+
         function refresh() {
+            // Do not poll for a hidden tab, for a stopped mashup or while the buttons are not on the page.
+            if (stopped || document.hidden || !items.some((item) => isAttached(item.$el))) {
+                return;
+            }
+
             api(STATISTICS_URL)
-                .then((statistics) => updateItems(asArray(statistics)))
-                .catch(() => {
-                    // keep the last known values and try again on the next tick
+                .then((statistics) => {
+                    updateItems(asArray(statistics));
+                    lastSuccess = new Date();
+                    setTooltip(`Updated at ${clock(lastSuccess)}`);
+                })
+                .catch((error) => {
+                    if (error && error.status === 403) {
+                        // No access: asking again will not help.
+                        stopped = true;
+                        clearInterval(timer);
+                        setTooltip('You have no access to the sync statistics.');
+                        return;
+                    }
+                    // Keep the last known values and try again on the next tick.
+                    setTooltip(
+                        lastSuccess
+                            ? `The last update failed. The value is from ${clock(lastSuccess)}.`
+                            : 'The sync statistics could not be loaded.'
+                    );
                 });
         }
 
@@ -154,12 +197,20 @@ tau.mashups
                     return;
                 }
                 refresh();
-                setInterval(refresh, UPDATE_INTERVAL);
+                timer = setInterval(refresh, UPDATE_INTERVAL);
+
+                // A hidden tab skips its updates: catch up when the user comes back.
+                document.addEventListener('visibilitychange', () => {
+                    if (!document.hidden && (!lastSuccess || Date.now() - lastSuccess.getTime() >= UPDATE_INTERVAL)) {
+                        refresh();
+                    }
+                });
             });
         };
 
-        if (appBus.done) {
-            appBus.done(listener);
+        // Same check as in Workflow Image Streamliner: app.bus can be a promise or the bus itself
+        if (appBus.then) {
+            appBus.then(listener);
         } else {
             listener(appBus);
         }
