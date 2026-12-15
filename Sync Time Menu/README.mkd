@@ -75,4 +75,5 @@ The endpoints belong to the integration service (`/svc/work-sharing-v2/`), which
 * Every signed-in user of the account can read the statistics. Only an administrator can list the profiles, which matters for finding the ids.
 * If the request fails, the last known value stays and the tooltip says that the update failed. If the service answers "no access" (HTTP 403), the mashup stops asking until the page is reloaded.
 * The mashup does nothing in a hidden browser tab.
+* The access token module rejects the request when OAuth is disabled for the account. The mashup then keeps `--` and the tooltip says that the statistics could not be loaded.
 * It was not tested on on-premise accounts. It needs the integration service to be available in the account.
