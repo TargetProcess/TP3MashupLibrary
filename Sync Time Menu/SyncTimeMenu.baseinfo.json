@@ -1,0 +1,7 @@
+{
+    "Name": "Sync Time Menu",
+    "ShortDescription": "Shows the average sync time of selected integration profiles in the main menu header, one button per profile, colored by how long the sync takes.",
+    "CompatibleTpVersion": {
+        "Minimum": "3.13.6"
+    }
+}

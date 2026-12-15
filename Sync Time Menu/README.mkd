@@ -1,0 +1,79 @@
+# Sync Time Menu
+
+The Sync Time Menu mashup shows the average sync time of selected integration profiles in the header of the Targetprocess main menu. Each profile gets its own button, for example `Jira Sync Time: 45 sec`. The time is colored by how long the sync takes: green, orange or red.
+
+The numbers are refreshed every 5 minutes (configurable). If a refresh fails, the last known values stay on the screen. Hover over a button to see when it was last updated, or that the last update failed.
+
+## How to use the mashup
+
+1. Install the mashup from the Targetprocess Mashups Library.
+2. Open the mashup in the list of mashups and find its config file, `SyncTimeMenu.config.js`.
+3. Find the ids of the integration profiles you want to show (see below).
+4. Add one entry per profile to `items`:
+
+    ```js
+    items: [
+        {label: 'Jira Sync Time:', profileId: '<profile id>'},
+        {label: 'GitHub Sync Time:', profileId: '<profile id>'}
+    ]
+    ```
+
+5. Click the Save Mashup button.
+6. Refresh your page:
+	* Windows: ctrl + F5
+	* Mac/Apple: Apple + R or command + R
+	* Linux: F5
+
+The buttons appear in the header in the same order as in `items`.
+
+## How to find profile ids
+
+Only an account administrator can list the profiles.
+
+1. Install the mashup and leave `items` empty. Nothing is shown in the header yet.
+2. Refresh the page and open the browser console (F12).
+3. The mashup prints a table with the id, name, status and tool of every integration profile.
+4. Copy the `profileId` values you need into the config.
+
+While `items` is empty, every page load makes one extra request for the profile list. After you fill in `items`, the mashup no longer asks for it.
+
+## Config options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `items` | `[]` | List of buttons. Each one has a `label` and a `profileId`. An entry without a `profileId` string is skipped, with a warning in the console. |
+| `items[].label` | `Sync Time:` | Text before the time. |
+| `updateIntervalMinutes` | `5` | How often the numbers are refreshed. The minimum is 1, smaller or invalid values are replaced. |
+| `greenUpToSeconds` | `180` | Average sync time up to this value is green. |
+| `orangeUpToSeconds` | `600` | Average sync time up to this value is orange. Above it, the time is red. |
+
+## What is shown
+
+* For a profile, the mashup takes the **longest** average processing time among its statistic records.
+* If there is no statistic for the profile yet, `--` is shown without a color.
+* Time is shown as `N sec`, `N min` or `N hr N min`.
+
+## Data source
+
+The mashup reads two endpoints of the current account. It only reads data and never changes anything.
+
+The endpoints belong to the integration service (`/svc/work-sharing-v2/`), which is a separate service from the Targetprocess API (`/api/v1`, `/api/v2`). It does not use the Targetprocess session, it accepts only an access token of the signed-in user. That is why the mashup asks for one (`tau/api/access-token/v2`).
+
+* `/svc/work-sharing-v2/profiles/statistics`, for the average times.
+* `/svc/work-sharing-v2/profiles`, only for the console table while `items` is empty.
+
+## What the number means
+
+* The service reports the average time from the moment it receives an event to the moment it applies the resulting command to the other tool.
+* It averages only a recent time window. The service decides how long the window is, the mashup does not.
+* The service may return more than one statistic record for a profile. The mashup shows the longest average among them.
+* If no command was applied in the window, the service sends no average and the button shows `--`.
+
+## Limitations
+
+* The endpoints are internal to Targetprocess and are not a documented public API. They can change without notice.
+* Every signed-in user of the account can read the statistics. Only an administrator can list the profiles, which matters for finding the ids.
+* If the request fails, the last known value stays and the tooltip says that the update failed. If the service answers "no access" (HTTP 403), the mashup stops asking until the page is reloaded.
+* The mashup does nothing in a hidden browser tab.
+* The access token module rejects the request when OAuth is disabled for the account. The mashup then keeps `--` and the tooltip says that the statistics could not be loaded.
+* It was not tested on on-premise accounts. It needs the integration service to be available in the account.
